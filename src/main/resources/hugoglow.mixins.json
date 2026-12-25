@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "de.hugoglow.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["MinecraftClientMixin", "EntityMixin", "LivingEntityMixin", "CameraAccessor"],
+  "injectors": { "defaultRequire": 1 }
+}

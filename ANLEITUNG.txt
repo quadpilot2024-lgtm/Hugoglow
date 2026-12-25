@@ -1,0 +1,26 @@
+HugoGlow (Fabric, Minecraft 1.21.11)
+
+BAUEN - Variante A (PC, Java 21 installiert):
+  Ordner entpacken, im Ordner ein Terminal öffnen:
+  Windows:     gradlew.bat build
+  Mac/Linux:   chmod +x gradlew && ./gradlew build
+  Ergebnis: build/libs/hugoglow-1.2.0.jar  (NICHT eine -sources Datei)
+
+BAUEN - Variante B (ohne Java, über github.com):
+  Neues Repository erstellen, ALLE Dateien inkl. Ordner .github hochladen,
+  Tab "Actions" -> "build" -> fertigen Lauf öffnen -> "hugoglow-jar" laden.
+
+INSTALLIEREN:
+  Jar im NoRisk Launcher beim 1.21.11-Fabric-Profil als eigene Mod hinzufügen.
+  Fabric API muss dabei sein.
+
+BENUTZEN:
+  Taste K öffnet das Menü (änderbar unter Optionen -> Steuerung).
+
+WERKZEUGE (Tabs im Menü):
+  Gewinn: Menge, Einkaufs- und Verkaufspreis pro Stück.
+  Stacks: Anzahl eingeben, Stackgröße 64/16/1 wählen.
+  Geld:   Einnahmen/Ausgaben werden von Hand eingetragen und gespeichert.
+  Beträge gehen auch als 2k, 1,5m oder 1b.
+
+DESIGN: Knopf oben rechts im Menü (Lila, Holz, Rainbow, Winter).
