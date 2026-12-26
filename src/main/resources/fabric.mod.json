@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "hugoglow",
-  "version": "1.3.0",
-  "name": "HugoGlow",
-  "description": "Spieler-Leuchten (nur sichtbar) und Swing Speed pro Item",
+  "version": "2.1.0",
+  "name": "Floopys Mod",
+  "description": "Floopys Mod: Glow, Hit Color, Partikel, Kill-Effekte und Werkzeuge",
   "environment": "client",
   "entrypoints": { "client": ["de.hugoglow.HugoGlow"] },
   "mixins": ["hugoglow.mixins.json"],

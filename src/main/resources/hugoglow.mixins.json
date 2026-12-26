@@ -2,6 +2,6 @@
   "required": true,
   "package": "de.hugoglow.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["MinecraftClientMixin", "EntityMixin", "LivingEntityMixin", "CameraAccessor", "DisplayInvoker", "BlockDisplayInvoker", "ItemDisplayInvoker", "TotemMixin"],
+  "client": ["MinecraftClientMixin", "EntityMixin", "LivingEntityMixin", "CameraAccessor", "DisplayInvoker", "BlockDisplayInvoker", "ItemDisplayInvoker", "TotemMixin", "OverlayAccessor", "ParticleMixin"],
   "injectors": { "defaultRequire": 1 }
 }

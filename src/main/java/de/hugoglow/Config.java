@@ -23,6 +23,9 @@ public class Config {
         public int theme = 0;
         public boolean grave = true, skulls = true, wave = true, onlyPlayers = true;
         public int graveSize = 100, skullCount = 8, waveColor = 0x40E0FF, totemSize = 100;
+        public boolean hit = true;
+        public int hitColor = 0xFF0000, hitStrength = 30;
+        public Map<String, Integer> particles = new HashMap<>(); // ID -> Prozent, 0 = aus
         public Map<String, Integer> players = new HashMap<>(); // Name -> RGB
         public int defaultSpeed = 100;                        // Prozent
         public Map<String, Integer> items = new HashMap<>();  // Item-ID -> Prozent

@@ -3,8 +3,6 @@ package de.hugoglow;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.PlayerSkinDrawer;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.SliderWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.item.ItemStack;
@@ -24,35 +22,33 @@ import java.util.List;
 import java.util.TreeMap;
 
 public class MenuScreen extends Screen {
-    private static final int W = 380, H = 250, R = 10, ROWS = 6, MONEY_ROWS = 5, ACCENT = 0xFF8B5CF6;
-    private static final int[] COLORS = {0xFF4040, 0xFFA020, 0xFFE640, 0x40FF60, 0x40E0FF, 0x4070FF, 0xC050FF, 0xFFFFFF};
-    private static final String[] COLOR_NAMES = {"Rot", "Orange", "Gelb", "Grün", "Cyan", "Blau", "Lila", "Weiß"};
+    private static final int CW = 380, SIDE = 70, W = CW + SIDE, H = 250, R = 10, ROWS = 6, MONEY_ROWS = 5, ACCENT = 0xFF8B5CF6;
 
-    private static final String[] TABS = {"Leuchten", "Swing", "Gewinn", "Stacks", "Geld", "Kill", "Totem"};
+    private static final String[] TABS = {"Leuchten", "Swing", "Gewinn", "Stacks", "Geld", "Kill", "Totem", "Hit", "Partikel"};
     // static: Eingaben bleiben beim erneuten Öffnen erhalten
     private static int tab, stackSize = 64;
     private static String qty = "", buy = "", sell = "", count = "", amount = "", note = "";
     private static final String[] THEMES = {"Lila", "Holz", "Rainbow", "Winter"};
     private int page, left, top;
-    private String search = "";
+    private String search = "", particleSearch = "";
     private TextFieldWidget searchBox;
     private final List<String> names = new ArrayList<>();
     private final List<PlayerListEntry> entries = new ArrayList<>();
     private final List<String> itemIds = new ArrayList<>();
 
     public MenuScreen() {
-        super(Text.literal("HugoGlow"));
+        super(Text.literal("Floopys Mod"));
     }
 
     @Override
     protected void init() {
-        left = (width - W) / 2;
+        left = (width - W) / 2 + SIDE; // left = Beginn des Inhalts neben der Seitenleiste
         top = (height - H) / 2;
-        button(left + W - 80, top + 1, 78, THEMES[theme()],
+        button(left + CW - 80, top + 1, 78, THEMES[theme()],
                 () -> Config.data.theme = (theme() + 1) % THEMES.length);
         for (int i = 0; i < TABS.length; i++) {
             int t = i;
-            button(left + 10 + i * 52, top + 26, 49, (tab == i ? "§d§l" : "") + TABS[i], () -> { tab = t; page = 0; });
+            button(left - SIDE + 6, top + 28 + i * 23, 62, TABS[i], () -> { tab = t; page = 0; }).selected = tab == i;
         }
         switch (tab) {
             case 0 -> initGlow();
@@ -61,7 +57,9 @@ public class MenuScreen extends Screen {
             case 3 -> initStacks();
             case 4 -> initMoney();
             case 5 -> initKill();
-            default -> initTotem();
+            case 6 -> initTotem();
+            case 7 -> initHit();
+            default -> initParticles();
         }
     }
 
@@ -163,12 +161,21 @@ public class MenuScreen extends Screen {
         }
     }
 
-    private ButtonWidget button(int x, int y, int w, String label, Runnable action) {
-        return addDrawableChild(ButtonWidget.builder(Text.literal(label), b -> {
+    static int accent() {
+        return switch (theme()) {
+            case 1 -> 0xFFC98F4E;
+            case 2 -> rainbow(0);
+            case 3 -> 0xFF3B9BE0;
+            default -> ACCENT;
+        };
+    }
+
+    private FlatButton button(int x, int y, int w, String label, Runnable action) {
+        return addDrawableChild(new FlatButton(x, y, w, 20, Text.literal(label), () -> {
             action.run();
             Config.save();
             clearAndInit();
-        }).dimensions(x, y, w, 20).build());
+        }));
     }
 
     private void pager(int total, int rows) {
@@ -213,13 +220,12 @@ public class MenuScreen extends Screen {
             entries.add(all.get(name));
             Integer color = Config.data.players.get(key);
             button(left + 220, y, 66, color == null ? "§7Aus" : "§aAn", () -> {
-                if (Config.data.players.remove(key) == null) Config.data.players.put(key, COLORS[4]);
+                if (Config.data.players.remove(key) == null) Config.data.players.put(key, 0x40E0FF);
             });
-            int index = indexOf(color);
-            button(left + 292, y, 78, color == null ? "Farbe" : COLOR_NAMES[index], () ->
-                    Config.data.players.put(key, COLORS[color == null ? 0 : (index + 1) % COLORS.length]));
+            colorButton(left + 292, y, 78, color == null ? 0xFFFFFF : color,
+                    picked -> Config.data.players.put(key, picked));
         }
-        button(left + W - 110, top + H - 26, 100, "Alle: " + (Config.data.glow ? "§aAn" : "§cAus"),
+        button(left + CW - 110, top + H - 26, 100, "Alle: " + (Config.data.glow ? "§aAn" : "§cAus"),
                 () -> Config.data.glow = !Config.data.glow);
     }
 
@@ -227,9 +233,41 @@ public class MenuScreen extends Screen {
         if (searchBox != null) setFocused(searchBox);
     }
 
-    private static int indexOf(Integer color) {
-        for (int i = 0; color != null && i < COLORS.length; i++) if (COLORS[i] == color) return i;
-        return 0;
+    private void colorButton(int x, int y, int w, int color, IntConsumer setter) {
+        addDrawableChild(new FlatButton(x, y, w, 20, Text.literal("■ Farbe").withColor(color),
+                () -> client.setScreen(new ColorScreen(this, color, setter))));
+    }
+
+    private void initHit() {
+        button(left + 100, top + 56, 60, Config.data.hit ? "§aAn" : "§7Aus",
+                () -> Config.data.hit = !Config.data.hit);
+        colorButton(left + 166, top + 56, 204, Config.data.hitColor, c -> Config.data.hitColor = c);
+        addDrawableChild(new NumberSlider(left + 100, top + 84, 270, "Stärke: ", "%", 10, 100,
+                Config.data.hitStrength, v -> Config.data.hitStrength = v));
+    }
+
+    private void initParticles() {
+        List<String> ids = Particles.search(particleSearch);
+        pager(ids.size(), ROWS);
+        itemIds.clear();
+        for (int i = page * ROWS; i < Math.min(ids.size(), (page + 1) * ROWS); i++) {
+            String id = ids.get(i);
+            int y = top + 52 + itemIds.size() * 28;
+            itemIds.add(id);
+            addDrawableChild(new NumberSlider(left + 160, y, 180, "Größe: ", "%", 0, 400,
+                    Config.data.particles.getOrDefault(id, 100), v -> {
+                        if (v == 100) Config.data.particles.remove(id);
+                        else Config.data.particles.put(id, v);
+                    }));
+            button(left + 346, y, 24, "§c↺", () -> Config.data.particles.remove(id));
+        }
+        TextFieldWidget box = field(left + 82, top + H - 25, 180, "Partikel suchen...", particleSearch, v -> {
+            particleSearch = v;
+            page = 0;
+            clearAndInit();
+            focusSearch();
+        });
+        searchBox = box;
     }
 
     private void initSwing() {
@@ -245,7 +283,7 @@ public class MenuScreen extends Screen {
             addDrawableChild(new SpeedSlider(left + 140, y, 200, id));
             if (!id.isEmpty()) button(left + 350, y, 20, "§cX", () -> Config.data.items.remove(id));
         }
-        ButtonWidget add = button(left + W - 150, top + H - 26, 140, "+ Item in der Hand", () -> {
+        FlatButton add = button(left + CW - 150, top + H - 26, 140, "+ Item in der Hand", () -> {
             ItemStack held = client.player.getMainHandStack();
             Config.data.items.putIfAbsent(Registries.ITEM.getId(held.getItem()).toString(), Config.data.defaultSpeed);
         });
@@ -264,12 +302,10 @@ public class MenuScreen extends Screen {
         addDrawableChild(new NumberSlider(left + 166, top + 84, 204, "Anzahl: ", "", 1, 30,
                 Config.data.skullCount, v -> Config.data.skullCount = v));
         toggle(112, Config.data.wave, () -> Config.data.wave = !Config.data.wave);
-        int color = indexOf(Config.data.waveColor);
-        button(left + 166, top + 112, 174, "Farbe: " + COLOR_NAMES[color],
-                () -> Config.data.waveColor = COLORS[(color + 1) % COLORS.length]);
+        colorButton(left + 166, top + 112, 204, Config.data.waveColor, c -> Config.data.waveColor = c);
         button(left + 100, top + 140, 270, Config.data.onlyPlayers ? "Nur Spieler" : "Alle Lebewesen",
                 () -> Config.data.onlyPlayers = !Config.data.onlyPlayers);
-        addDrawableChild(ButtonWidget.builder(Text.literal("Effekt testen"), b -> {
+        addDrawableChild(new FlatButton(left + 100, top + 180, 180, 20, Text.literal("Effekt testen"), () -> {
             Config.save();
             close();
             if (client.player != null) {
@@ -278,27 +314,27 @@ public class MenuScreen extends Screen {
                 KillEffects.spawn(client, new Vec3d(client.player.getX() + look.x / length * 4,
                         client.player.getY(), client.player.getZ() + look.z / length * 4));
             }
-        }).dimensions(left + 100, top + 180, 180, 20).build());
+        }));
     }
 
     private void initTotem() {
         addDrawableChild(new NumberSlider(left + 100, top + 56, 270, "", "%", 10, 200,
                 Config.data.totemSize, v -> Config.data.totemSize = v));
-        addDrawableChild(ButtonWidget.builder(Text.literal("Im Spiel testen"), b -> {
+        addDrawableChild(new FlatButton(left + 100, top + 215, 180, 20, Text.literal("Im Spiel testen"), () -> {
             Config.save();
             close();
             client.gameRenderer.showFloatingItem(new ItemStack(Items.TOTEM_OF_UNDYING));
-        }).dimensions(left + 100, top + 215, 180, 20).build());
+        }));
     }
 
-    private static class NumberSlider extends SliderWidget {
+    private static class NumberSlider extends FlatSlider {
         private final String prefix, suffix;
         private final int min, max;
         private final IntConsumer setter;
 
         NumberSlider(int x, int y, int w, String prefix, String suffix, int min, int max,
                      int current, IntConsumer setter) {
-            super(x, y, w, 20, Text.empty(), (current - min) / (double) (max - min));
+            super(x, y, w, (current - min) / (double) (max - min));
             this.prefix = prefix;
             this.suffix = suffix;
             this.min = min;
@@ -313,7 +349,7 @@ public class MenuScreen extends Screen {
 
         @Override
         protected void updateMessage() {
-            setMessage(Text.literal(prefix + number() + suffix));
+            setMessage(Text.literal(number() == 0 ? "§cAus" : prefix + number() + suffix));
         }
 
         @Override
@@ -322,11 +358,11 @@ public class MenuScreen extends Screen {
         }
     }
 
-    private static class SpeedSlider extends SliderWidget {
+    private static class SpeedSlider extends FlatSlider {
         private final String id;
 
         SpeedSlider(int x, int y, int w, String id) {
-            super(x, y, w, 20, Text.empty(),
+            super(x, y, w,
                     ((id.isEmpty() ? Config.data.defaultSpeed : Config.data.items.getOrDefault(id, 100)) - 25) / 275.0);
             this.id = id;
             updateMessage();
@@ -357,7 +393,7 @@ public class MenuScreen extends Screen {
         return r - (int) Math.round(Math.sqrt(r * r - d * d));
     }
 
-    private static void round(DrawContext ctx, int x1, int y1, int x2, int y2, int r, int color) {
+    static void round(DrawContext ctx, int x1, int y1, int x2, int y2, int r, int color) {
         for (int i = 0; i < r; i++) {
             int in = inset(i, r);
             ctx.fill(x1 + in, y1 + i, x2 - in, y1 + i + 1, color);
@@ -443,27 +479,42 @@ public class MenuScreen extends Screen {
     @Override
     public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
         super.renderBackground(ctx, mouseX, mouseY, delta);
+        left -= SIDE;
         switch (theme()) {
             case 1 -> drawWood(ctx);
             case 2 -> drawRainbow(ctx);
             case 3 -> drawWinter(ctx);
             default -> drawPanel(ctx, ACCENT, 0xFF121019, 0xFF4C1D95, 0xFF1E1B4B);
         }
-        for (int i = 0; tab < 2 && i < ROWS; i++) {
-            round(ctx, left + 8, top + 50 + i * 28, left + W - 8, top + 74 + i * 28, 6, 0x30FFFFFF);
+        round(ctx, left + 3, top + 25, left + SIDE, top + H - 4, 6, 0x50000000);
+        left += SIDE;
+        for (int i = 0; (tab < 2 || tab == 8) && i < ROWS; i++) {
+            round(ctx, left + 8, top + 50 + i * 28, left + CW - 8, top + 74 + i * 28, 6, 0x30FFFFFF);
         }
     }
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         super.render(ctx, mouseX, mouseY, delta);
-        ctx.drawCenteredTextWithShadow(textRenderer, "§lHugoGlow", left + W / 2, top + 7, 0xFFFFFFFF);
-        if (tab == 5) {
+        ctx.drawCenteredTextWithShadow(textRenderer, "§lFloopys Mod", left - SIDE + W / 2, top + 7, 0xFFFFFFFF);
+        line(ctx, "§l" + TABS[tab], 12, 34, 0xFFFFFFFF);
+        if (tab == 7) {
+            line(ctx, "Hit Color", 12, 62, 0xFFFFFFFF);
+            line(ctx, "Vorschau", 12, 120, 0xFFAAAAAA);
+            int alpha = Config.data.hit ? Config.data.hitStrength * 255 / 100 : 0;
+            round(ctx, left + 160, top + 120, left + 220, top + 180, 8, 0xFFC69C7B);
+            round(ctx, left + 160, top + 120, left + 220, top + 180, 8, alpha << 24 | Config.data.hitColor);
+        } else if (tab == 8) {
+            for (int i = 0; i < itemIds.size(); i++) {
+                line(ctx, textRenderer.trimToWidth(Particles.label(itemIds.get(i)), 144), 12, 58 + i * 28,
+                        0xFFFFFFFF);
+            }
+            if (itemIds.isEmpty()) line(ctx, "Nichts gefunden", 12, 58, 0xFFAAAAAA);
+        } else if (tab == 5) {
             line(ctx, "Grabstein", 12, 62, 0xFFFFFFFF);
             line(ctx, "Totenköpfe", 12, 90, 0xFFFFFFFF);
             line(ctx, "Shockwave", 12, 118, 0xFFFFFFFF);
             line(ctx, "Auslösen bei", 12, 146, 0xFFFFFFFF);
-            round(ctx, left + 346, top + 112, left + 366, top + 132, 6, 0xFF000000 | Config.data.waveColor);
         } else if (tab == 6) {
             line(ctx, "Totem-Größe", 12, 62, 0xFFFFFFFF);
             line(ctx, "Vorschau", 12, 90, 0xFFAAAAAA);

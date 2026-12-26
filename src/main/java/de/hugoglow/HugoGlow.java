@@ -18,6 +18,7 @@ public class HugoGlow implements ClientModInitializer {
                 KeyBinding.Category.create(Identifier.of("hugoglow", "main"))));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             KillEffects.tick(client);
+            HitColor.tick(client);
             while (key.wasPressed()) {
                 if (client.currentScreen == null) client.setScreen(new MenuScreen());
             }
