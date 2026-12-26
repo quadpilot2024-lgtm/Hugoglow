@@ -12,10 +12,12 @@ public class HugoGlow implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Config.load();
+        KillEffects.register();
         KeyBinding key = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.hugoglow.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_K,
                 KeyBinding.Category.create(Identifier.of("hugoglow", "main"))));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            KillEffects.tick(client);
             while (key.wasPressed()) {
                 if (client.currentScreen == null) client.setScreen(new MenuScreen());
             }

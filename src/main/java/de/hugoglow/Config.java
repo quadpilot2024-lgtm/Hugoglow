@@ -21,6 +21,8 @@ public class Config {
         public List<Entry> money = new ArrayList<>();
         public boolean glow = true;
         public int theme = 0;
+        public boolean grave = true, skulls = true, wave = true, onlyPlayers = true;
+        public int graveSize = 100, skullCount = 8, waveColor = 0x40E0FF, totemSize = 100;
         public Map<String, Integer> players = new HashMap<>(); // Name -> RGB
         public int defaultSpeed = 100;                        // Prozent
         public Map<String, Integer> items = new HashMap<>();  // Item-ID -> Prozent

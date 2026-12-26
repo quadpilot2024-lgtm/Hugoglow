@@ -8,6 +8,8 @@ import net.minecraft.client.gui.widget.SliderWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.registry.Registries;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
@@ -17,20 +19,23 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.List;
 import java.util.TreeMap;
 
 public class MenuScreen extends Screen {
-    private static final int W = 300, H = 222, ROWS = 5, MONEY_ROWS = 4, ACCENT = 0xFF8B5CF6;
+    private static final int W = 380, H = 250, R = 10, ROWS = 6, MONEY_ROWS = 5, ACCENT = 0xFF8B5CF6;
     private static final int[] COLORS = {0xFF4040, 0xFFA020, 0xFFE640, 0x40FF60, 0x40E0FF, 0x4070FF, 0xC050FF, 0xFFFFFF};
     private static final String[] COLOR_NAMES = {"Rot", "Orange", "Gelb", "Grün", "Cyan", "Blau", "Lila", "Weiß"};
 
-    private static final String[] TABS = {"Leuchten", "Swing", "Gewinn", "Stacks", "Geld"};
+    private static final String[] TABS = {"Leuchten", "Swing", "Gewinn", "Stacks", "Geld", "Kill", "Totem"};
     // static: Eingaben bleiben beim erneuten Öffnen erhalten
     private static int tab, stackSize = 64;
     private static String qty = "", buy = "", sell = "", count = "", amount = "", note = "";
     private static final String[] THEMES = {"Lila", "Holz", "Rainbow", "Winter"};
     private int page, left, top;
+    private String search = "";
+    private TextFieldWidget searchBox;
     private final List<String> names = new ArrayList<>();
     private final List<PlayerListEntry> entries = new ArrayList<>();
     private final List<String> itemIds = new ArrayList<>();
@@ -47,48 +52,50 @@ public class MenuScreen extends Screen {
                 () -> Config.data.theme = (theme() + 1) % THEMES.length);
         for (int i = 0; i < TABS.length; i++) {
             int t = i;
-            button(left + 10 + i * 57, top + 26, 52, (tab == i ? "§d§l" : "") + TABS[i], () -> { tab = t; page = 0; });
+            button(left + 10 + i * 52, top + 26, 49, (tab == i ? "§d§l" : "") + TABS[i], () -> { tab = t; page = 0; });
         }
         switch (tab) {
             case 0 -> initGlow();
             case 1 -> initSwing();
             case 2 -> initProfit();
             case 3 -> initStacks();
-            default -> initMoney();
+            case 4 -> initMoney();
+            case 5 -> initKill();
+            default -> initTotem();
         }
     }
 
-    private void field(int x, int y, int w, String hint, String value, Consumer<String> onChange) {
+    private TextFieldWidget field(int x, int y, int w, String hint, String value, Consumer<String> onChange) {
         TextFieldWidget f = new TextFieldWidget(textRenderer, x, y, w, 18, Text.literal(hint));
         f.setMaxLength(24);
         f.setText(value);
         f.setPlaceholder(Text.literal("§8" + hint));
         f.setChangedListener(onChange);
-        addDrawableChild(f);
+        return addDrawableChild(f);
     }
 
     private void initProfit() {
-        field(left + 150, top + 56, 140, "z.B. 1728", qty, v -> qty = v);
-        field(left + 150, top + 80, 140, "z.B. 10", buy, v -> buy = v);
-        field(left + 150, top + 104, 140, "z.B. 15", sell, v -> sell = v);
+        field(left + 180, top + 56, 190, "z.B. 1728", qty, v -> qty = v);
+        field(left + 180, top + 80, 190, "z.B. 10", buy, v -> buy = v);
+        field(left + 180, top + 104, 190, "z.B. 15", sell, v -> sell = v);
     }
 
     private void initStacks() {
-        field(left + 150, top + 56, 140, "z.B. 5000", count, v -> count = v);
-        button(left + 150, top + 80, 140, "Stackgröße: " + stackSize,
+        field(left + 180, top + 56, 190, "z.B. 5000", count, v -> count = v);
+        button(left + 180, top + 80, 190, "Stackgröße: " + stackSize,
                 () -> stackSize = stackSize == 64 ? 16 : stackSize == 16 ? 1 : 64);
     }
 
     private void initMoney() {
-        field(left + 10, top + 52, 80, "Betrag", amount, v -> amount = v);
-        field(left + 94, top + 52, 100, "Notiz", note, v -> note = v);
-        button(left + 198, top + 51, 44, "§a+ Ein", () -> addMoney(false));
-        button(left + 246, top + 51, 44, "§c- Aus", () -> addMoney(true));
+        field(left + 10, top + 52, 100, "Betrag", amount, v -> amount = v);
+        field(left + 114, top + 52, 150, "Notiz", note, v -> note = v);
+        button(left + 270, top + 51, 48, "§a+ Ein", () -> addMoney(false));
+        button(left + 322, top + 51, 48, "§c- Aus", () -> addMoney(true));
         int total = Config.data.money.size();
         pager(total, MONEY_ROWS);
         for (int i = 0; i < MONEY_ROWS && page * MONEY_ROWS + i < total; i++) {
             Config.Entry entry = Config.data.money.get(page * MONEY_ROWS + i);
-            button(left + 270, top + 94 + i * 24, 20, "§cX", () -> Config.data.money.remove(entry));
+            button(left + 350, top + 94 + i * 24, 20, "§cX", () -> Config.data.money.remove(entry));
         }
     }
 
@@ -151,7 +158,7 @@ public class MenuScreen extends Screen {
             Config.Entry e = Config.data.money.get(page * MONEY_ROWS + i);
             BigDecimal v = new BigDecimal(e.amount);
             String text = e.date + " " + (v.signum() > 0 ? "+" : "") + Calc.format(v) + "  " + e.note;
-            line(ctx, textRenderer.trimToWidth(text, 254), 12, 100 + i * 24,
+            line(ctx, textRenderer.trimToWidth(text, 330), 12, 100 + i * 24,
                     v.signum() > 0 ? 0xFF55FF55 : 0xFFFF5555);
         }
     }
@@ -187,7 +194,16 @@ public class MenuScreen extends Screen {
         // ausgewählte Spieler zuerst
         sorted.sort((a, b) -> Boolean.compare(!Config.data.players.containsKey(Config.key(a)),
                                               !Config.data.players.containsKey(Config.key(b))));
+        String wanted = Config.key(search.trim());
+        sorted.removeIf(n -> !Config.key(n).contains(wanted));
         pager(sorted.size(), ROWS);
+        TextFieldWidget box = field(left + 82, top + H - 25, 180, "Spieler suchen...", search, v -> {
+            search = v;
+            page = 0;
+            clearAndInit();   // Liste neu aufbauen ...
+            focusSearch();    // ... und im Suchfeld weitertippen
+        });
+        searchBox = box;
         names.clear();
         entries.clear();
         for (int i = page * ROWS; i < Math.min(sorted.size(), (page + 1) * ROWS); i++) {
@@ -196,15 +212,19 @@ public class MenuScreen extends Screen {
             names.add(name);
             entries.add(all.get(name));
             Integer color = Config.data.players.get(key);
-            button(left + 160, y, 60, color == null ? "§7Aus" : "§aAn", () -> {
+            button(left + 220, y, 66, color == null ? "§7Aus" : "§aAn", () -> {
                 if (Config.data.players.remove(key) == null) Config.data.players.put(key, COLORS[4]);
             });
             int index = indexOf(color);
-            button(left + 224, y, 66, color == null ? "Farbe" : COLOR_NAMES[index], () ->
+            button(left + 292, y, 78, color == null ? "Farbe" : COLOR_NAMES[index], () ->
                     Config.data.players.put(key, COLORS[color == null ? 0 : (index + 1) % COLORS.length]));
         }
         button(left + W - 110, top + H - 26, 100, "Alle: " + (Config.data.glow ? "§aAn" : "§cAus"),
                 () -> Config.data.glow = !Config.data.glow);
+    }
+
+    private void focusSearch() {
+        if (searchBox != null) setFocused(searchBox);
     }
 
     private static int indexOf(Integer color) {
@@ -222,14 +242,84 @@ public class MenuScreen extends Screen {
             String id = ids.get(i);
             int y = top + 52 + itemIds.size() * 28;
             itemIds.add(id);
-            addDrawableChild(new SpeedSlider(left + 130, y, 134, id));
-            if (!id.isEmpty()) button(left + 270, y, 20, "§cX", () -> Config.data.items.remove(id));
+            addDrawableChild(new SpeedSlider(left + 140, y, 200, id));
+            if (!id.isEmpty()) button(left + 350, y, 20, "§cX", () -> Config.data.items.remove(id));
         }
         ButtonWidget add = button(left + W - 150, top + H - 26, 140, "+ Item in der Hand", () -> {
             ItemStack held = client.player.getMainHandStack();
             Config.data.items.putIfAbsent(Registries.ITEM.getId(held.getItem()).toString(), Config.data.defaultSpeed);
         });
         add.active = client.player != null && !client.player.getMainHandStack().isEmpty();
+    }
+
+    private void toggle(int y, boolean on, Runnable action) {
+        button(left + 100, top + y, 60, on ? "§aAn" : "§7Aus", action);
+    }
+
+    private void initKill() {
+        toggle(56, Config.data.grave, () -> Config.data.grave = !Config.data.grave);
+        addDrawableChild(new NumberSlider(left + 166, top + 56, 204, "Größe: ", "%", 50, 300,
+                Config.data.graveSize, v -> Config.data.graveSize = v));
+        toggle(84, Config.data.skulls, () -> Config.data.skulls = !Config.data.skulls);
+        addDrawableChild(new NumberSlider(left + 166, top + 84, 204, "Anzahl: ", "", 1, 30,
+                Config.data.skullCount, v -> Config.data.skullCount = v));
+        toggle(112, Config.data.wave, () -> Config.data.wave = !Config.data.wave);
+        int color = indexOf(Config.data.waveColor);
+        button(left + 166, top + 112, 174, "Farbe: " + COLOR_NAMES[color],
+                () -> Config.data.waveColor = COLORS[(color + 1) % COLORS.length]);
+        button(left + 100, top + 140, 270, Config.data.onlyPlayers ? "Nur Spieler" : "Alle Lebewesen",
+                () -> Config.data.onlyPlayers = !Config.data.onlyPlayers);
+        addDrawableChild(ButtonWidget.builder(Text.literal("Effekt testen"), b -> {
+            Config.save();
+            close();
+            if (client.player != null) {
+                Vec3d look = client.player.getRotationVector();
+                double length = Math.max(0.01, Math.sqrt(look.x * look.x + look.z * look.z));
+                KillEffects.spawn(client, new Vec3d(client.player.getX() + look.x / length * 4,
+                        client.player.getY(), client.player.getZ() + look.z / length * 4));
+            }
+        }).dimensions(left + 100, top + 180, 180, 20).build());
+    }
+
+    private void initTotem() {
+        addDrawableChild(new NumberSlider(left + 100, top + 56, 270, "", "%", 10, 200,
+                Config.data.totemSize, v -> Config.data.totemSize = v));
+        addDrawableChild(ButtonWidget.builder(Text.literal("Im Spiel testen"), b -> {
+            Config.save();
+            close();
+            client.gameRenderer.showFloatingItem(new ItemStack(Items.TOTEM_OF_UNDYING));
+        }).dimensions(left + 100, top + 215, 180, 20).build());
+    }
+
+    private static class NumberSlider extends SliderWidget {
+        private final String prefix, suffix;
+        private final int min, max;
+        private final IntConsumer setter;
+
+        NumberSlider(int x, int y, int w, String prefix, String suffix, int min, int max,
+                     int current, IntConsumer setter) {
+            super(x, y, w, 20, Text.empty(), (current - min) / (double) (max - min));
+            this.prefix = prefix;
+            this.suffix = suffix;
+            this.min = min;
+            this.max = max;
+            this.setter = setter;
+            updateMessage();
+        }
+
+        private int number() {
+            return min + (int) Math.round(value * (max - min));
+        }
+
+        @Override
+        protected void updateMessage() {
+            setMessage(Text.literal(prefix + number() + suffix));
+        }
+
+        @Override
+        protected void applyValue() {
+            setter.accept(number());
+        }
     }
 
     private static class SpeedSlider extends SliderWidget {
@@ -262,17 +352,55 @@ public class MenuScreen extends Screen {
         return Math.floorMod(Config.data.theme, THEMES.length);
     }
 
+    private static int inset(int row, int r) {
+        double d = r - row - 0.5;
+        return r - (int) Math.round(Math.sqrt(r * r - d * d));
+    }
+
+    private static void round(DrawContext ctx, int x1, int y1, int x2, int y2, int r, int color) {
+        for (int i = 0; i < r; i++) {
+            int in = inset(i, r);
+            ctx.fill(x1 + in, y1 + i, x2 - in, y1 + i + 1, color);
+            ctx.fill(x1 + in, y2 - i - 1, x2 - in, y2 - i, color);
+        }
+        ctx.fill(x1, y1 + r, x2, y2 - r, color);
+    }
+
+    private static int mix(int a, int b, float t) {
+        int out = 0;
+        for (int shift = 0; shift <= 24; shift += 8) {
+            int x = a >>> shift & 255, y = b >>> shift & 255;
+            out |= (int) (x + (y - x) * t) << shift;
+        }
+        return out;
+    }
+
+    // Kopfzeile mit runden oberen Ecken
+    private void header(DrawContext ctx, int from, int to) {
+        for (int y = 0; y < 22; y++) {
+            int in = y < R ? inset(y, R) : 0;
+            ctx.fill(left + in, top + y, left + W - in, top + y + 1, mix(from, to, y / 21f));
+        }
+    }
+
     private void drawPanel(DrawContext ctx, int border, int background, int headerTop, int headerBottom) {
-        ctx.fill(left - 2, top - 2, left + W + 2, top + H + 2, border);
-        ctx.fill(left, top, left + W, top + H, background);
-        ctx.fillGradient(left, top, left + W, top + 22, headerTop, headerBottom);
+        round(ctx, left - 2, top - 2, left + W + 2, top + H + 2, R + 2, border);
+        round(ctx, left, top, left + W, top + H, R, background);
+        header(ctx, headerTop, headerBottom);
+    }
+
+    private void line2(DrawContext ctx, int y, int height, int color) {
+        for (int i = y; i < Math.min(y + height, H); i++) {
+            int in = i >= H - R ? inset(H - 1 - i, R) : 0;
+            ctx.fill(left + in, top + i, left + W - in, top + i + 1, color);
+        }
     }
 
     private void drawWood(DrawContext ctx) {
         drawPanel(ctx, 0xFF3B2412, 0xFF7A5230, 0xFF5C3A1E, 0xFF4A2E17);
         for (int y = 22, row = 0; y < H; y += 20, row++) {
-            ctx.fill(left, top + y, left + W, top + y + 2, 0xFF4A2E17); // Fuge
-            ctx.fill(left, top + y + 8, left + W, top + y + 9, 0x30000000); // Maserung
+            line2(ctx, y, 2, 0xFF4A2E17);      // Fuge
+            line2(ctx, y + 8, 1, 0x30000000);  // Maserung
             int joint = left + 40 + (row * 97) % (W - 80);
             ctx.fill(joint, top + y, joint + 2, top + Math.min(y + 20, H), 0xFF4A2E17);
         }
@@ -285,17 +413,15 @@ public class MenuScreen extends Screen {
     }
 
     private void drawRainbow(DrawContext ctx) {
-        ctx.fill(left, top, left + W, top + H, 0xF0101014);
-        for (int x = -3; x < W + 3; x += 3) {
-            int color = rainbow((x + 3) / (float) W);
-            int end = Math.min(x + 3, W + 3);
-            ctx.fill(left + x, top - 3, left + end, top, color);
-            ctx.fill(left + x, top + H, left + end, top + H + 3, color);
-            ctx.fill(left + x, top + 21, left + end, top + 23, color);
+        int r = R + 3;
+        for (int x = 0; x < W + 6; x += 1) {
+            int edge = Math.min(x, W + 5 - x);
+            int in = edge < r ? inset(edge, r) : 0;
+            ctx.fill(left - 3 + x, top - 3 + in, left - 2 + x, top + H + 3 - in, rainbow(x / (float) (W + 6)));
         }
-        for (int y = 0; y < H; y += 3) {
-            ctx.fill(left - 3, top + y, left, top + y + 3, rainbow(y / (float) H));
-            ctx.fill(left + W, top + y, left + W + 3, top + y + 3, rainbow(1 - y / (float) H));
+        round(ctx, left, top, left + W, top + H, R, 0xFF101014);
+        for (int x = 0; x < W; x += 3) {
+            ctx.fill(left + x, top + 21, left + Math.min(x + 3, W), top + 23, rainbow(x / (float) W));
         }
     }
 
@@ -308,9 +434,9 @@ public class MenuScreen extends Screen {
             int size = 1 + i % 2;
             ctx.fill(x, y, x + size, y + size, 0xB0FFFFFF);
         }
-        ctx.fill(left - 4, top - 5, left + W + 4, top - 1, 0xFFFFFFFF); // Schneehaube
-        for (int x = 0; x < W; x += 14) {
-            ctx.fill(left + x, top - 1, left + x + 6, top + 1 + (x * 7) % 5, 0xFFFFFFFF); // Eiszapfen
+        round(ctx, left + R - 4, top - 5, left + W - R + 4, top, 2, 0xFFFFFFFF); // Schneehaube
+        for (int x = R; x < W - R - 6; x += 14) {
+            ctx.fill(left + x, top, left + x + 6, top + 1 + (x * 7) % 5, 0xFFFFFFFF); // Eiszapfen
         }
     }
 
@@ -321,10 +447,10 @@ public class MenuScreen extends Screen {
             case 1 -> drawWood(ctx);
             case 2 -> drawRainbow(ctx);
             case 3 -> drawWinter(ctx);
-            default -> drawPanel(ctx, ACCENT, 0xF0121019, 0xFF4C1D95, 0xFF1E1B4B);
+            default -> drawPanel(ctx, ACCENT, 0xFF121019, 0xFF4C1D95, 0xFF1E1B4B);
         }
         for (int i = 0; tab < 2 && i < ROWS; i++) {
-            ctx.fill(left + 8, top + 50 + i * 28, left + W - 8, top + 74 + i * 28, 0x30FFFFFF);
+            round(ctx, left + 8, top + 50 + i * 28, left + W - 8, top + 74 + i * 28, 6, 0x30FFFFFF);
         }
     }
 
@@ -332,7 +458,22 @@ public class MenuScreen extends Screen {
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         super.render(ctx, mouseX, mouseY, delta);
         ctx.drawCenteredTextWithShadow(textRenderer, "§lHugoGlow", left + W / 2, top + 7, 0xFFFFFFFF);
-        if (tab == 2) {
+        if (tab == 5) {
+            line(ctx, "Grabstein", 12, 62, 0xFFFFFFFF);
+            line(ctx, "Totenköpfe", 12, 90, 0xFFFFFFFF);
+            line(ctx, "Shockwave", 12, 118, 0xFFFFFFFF);
+            line(ctx, "Auslösen bei", 12, 146, 0xFFFFFFFF);
+            round(ctx, left + 346, top + 112, left + 366, top + 132, 6, 0xFF000000 | Config.data.waveColor);
+        } else if (tab == 6) {
+            line(ctx, "Totem-Größe", 12, 62, 0xFFFFFFFF);
+            line(ctx, "Vorschau", 12, 90, 0xFFAAAAAA);
+            float s = 6f * Config.data.totemSize / 100f;
+            ctx.getMatrices().pushMatrix();
+            ctx.getMatrices().translate(left + W / 2f, top + 150f);
+            ctx.getMatrices().scale(s, s);
+            ctx.drawItem(new ItemStack(Items.TOTEM_OF_UNDYING), -8, -8);
+            ctx.getMatrices().popMatrix();
+        } else if (tab == 2) {
             renderProfit(ctx);
         } else if (tab == 3) {
             renderStacks(ctx);
@@ -352,6 +493,7 @@ public class MenuScreen extends Screen {
                 }
             }
         } else {
+            if (names.isEmpty()) line(ctx, "Kein Spieler gefunden", 34, 58, 0xFFAAAAAA);
             for (int i = 0; i < names.size(); i++) {
                 int y = top + 54 + i * 28;
                 if (entries.get(i) != null) PlayerSkinDrawer.draw(ctx, entries.get(i).getSkinTextures(), left + 12, y, 16);
